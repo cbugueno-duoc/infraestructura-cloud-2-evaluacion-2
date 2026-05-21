@@ -9,8 +9,11 @@ data "template_file" "user_data" {
   }
 }
 
+# -----------------------------
+# LAUNCH TEMPLATE (Plantilla de Lanzamiento)
+# -----------------------------
 resource "aws_launch_template" "this" {
-  name_prefix   = "${var.project_name}-lt"
+  name_prefix   = "${var.project_name}-lt-"
   image_id      = var.ami_id
   instance_type = var.instance_type
 
@@ -23,14 +26,23 @@ resource "aws_launch_template" "this" {
   }
 
   user_data = base64encode(data.template_file.user_data.rendered)
+
+  # Buenas prácticas al actualizar servidores
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
+# -----------------------------
+# AUTO SCALING GROUP (Grupo de Auto Escalamiento)
+# -----------------------------
 resource "aws_autoscaling_group" "this" {
   name = "${var.project_name}-asg"
 
-  desired_capacity = 1
-  min_size         = 1
-  max_size         = 1
+  # 🚀 MODIFICACIÓN EP2: Forzamos la Alta Disponibilidad (Mínimo 2 servidores activos)
+  desired_capacity = 2
+  min_size         = 2
+  max_size         = 4
 
   vpc_zone_identifier = var.private_subnets
 
@@ -41,5 +53,7 @@ resource "aws_autoscaling_group" "this" {
 
   target_group_arns = var.target_group_arns
 
-  health_check_type = "EC2"
+  # Cambiamos a ELB para que el ASG use los Health Checks del Balanceador
+  health_check_type         = "ELB"
+  health_check_grace_period = 300
 }
