@@ -15,10 +15,13 @@ provider "aws" {
 # S3 BUCKET (STATE)
 # -----------------------------
 resource "aws_s3_bucket" "tf_state" {
-  bucket = "tienda-tech-terraform-state-123456" # ⚠️ debe ser único global
+
+  bucket = "tienda-tech-terraform-state-JP" 
 
   tags = {
-    Name = "terraform-state"
+    Name        = "tienda-tech-tf-state-dev1"
+    Environment = "Bootstrap"
+    Project     = "TechNova Solutions"
   }
 }
 
@@ -51,5 +54,11 @@ resource "aws_dynamodb_table" "tf_lock" {
   attribute {
     name = "LockID"
     type = "S"
+  }
+
+  tags = {
+    Name        = "tienda-tech-tf-locks-dev1"
+    Environment = "Bootstrap"
+    Project     = "TechNova Solutions"
   }
 }
