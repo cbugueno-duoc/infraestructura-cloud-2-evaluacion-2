@@ -43,6 +43,9 @@ module "rds" {
   db_password     = var.db_password
   private_subnets = module.vpc.private_subnets
   sg_rds_id       = module.security_groups.sg_rds_id
+  
+  # 🚀 MODIFICACIÓN EP2: Forzamos la alta disponibilidad en la base de datos
+  multi_az        = true
 }
 
 # EC2 ASG module
