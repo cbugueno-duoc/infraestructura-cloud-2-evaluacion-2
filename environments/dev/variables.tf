@@ -39,3 +39,10 @@ variable "instance_type" {
   type    = string
   default = "t3.small"
 }
+
+# 🚀 AGREGADO EP2: Variable para habilitar la Alta Disponibilidad en RDS
+variable "multi_az" {
+  description = "Habilitar Multi-AZ para la base de datos RDS"
+  type        = bool
+  default     = true
+}
