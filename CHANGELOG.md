@@ -1,55 +1,35 @@
-# 🪵 Changelog - Control de Cambios Detallado (EP2)
+# 🪵 Changelog - Adaptación de Infraestructura (EP2)
 
-Todos los cambios notables realizados en este repositorio para la adaptación, corrección y cumplimiento de los criterios de **Alta Disponibilidad** y **Seguridad** de la evaluación EP2 se detallan a continuación, organizados por la ruta exacta de los archivos modificados.
-
----
-
-## [1.1.0] - Refactor de Infraestructura (Versión Final EP2)
-
-### 📂 Raíz del Proyecto (`/`)
-
-* **`Añadido` [`.gitignore`]:** Se creó el archivo en la raíz para evitar la fuga de información sensible. Bloquea la subida de estados de Terraform (`*.tfstate`), binarios del proveedor (`.terraform/`), variables locales con contraseñas (`*.tfvars`) y basura del sistema operativo o IDE (`.vscode/`).
-
-* **`Añadido` [`README.md`]:** Se reescribió por completo la documentación técnica para reflejar la nueva topología Multi-AZ, documentar el flujo correcto de comandos de despliegue y detallar los pasos de inyección de datos en la red privada.
+Este registro documenta exclusivamente las modificaciones, optimizaciones y configuraciones adicionales implementadas sobre el **código base provisto por la cátedra de Infraestructura Cloud 2**, con el fin de adaptar el proyecto a los requerimientos de Alta Disponibilidad de la evaluación EP2.
 
 ---
 
-### 📂 Entorno de Desarrollo (`/environments/dev/`)
-* **`Modificado` [`main.tf`]:** * Se cambió la variable `azs` de una sola zona a dos: `["us-east-1a", "us-east-1b"]`.
-  * Se conectaron dinámicamente los outputs de red (`module.vpc.private_subnets` y `public_subnets`) hacia los módulos de cómputo y base de datos.
-  * Se inyectaron las variables dinámicas de conexión de base de datos (`db_endpoint`, `db_name`) directo al módulo de Auto Scaling.
- 
-* **`Añadido` [`user_data.sh`]:** Se creó el script de inicialización automatizada para las instancias EC2. Configura las variables de entorno del sistema, levanta Docker Compose de forma nativa como servicio de `systemd` y apunta la aplicación al endpoint de la RDS.
+## [1.1.0] - Refactor y Adaptación para Alta Disponibilidad (EP2)
+
+### 👤 Créditos del Código Base
+* **Arquitectura General:** Diseñada y estructurada originalmente por el docente de la asignatura (Módulos base de `vpc`, `security_groups`, `rds`, `ec2_asg`, `ecr` y entorno `dev`).
 
 ---
 
-### 📂 Módulo de Cómputo (`/modules/ec2_asg/`)
-* **`Modificado` [`main.tf`]:** * **Configuración de Lanzamiento (`aws_launch_configuration`):** Se integró la directiva `lifecycle { create_before_destroy = true }` para asegurar que las actualizaciones de código no boten el servicio. Se mapeó el archivo de arranque `user_data = file("${path.root}/user_data.sh")`.
-  * **Grupo de Auto Scaling (`aws_autoscaling_group`):** Se modificó el escalado para soportar resiliencia real cambiando la capacidad a `desired_capacity = 2` y `max_size = 3`. Se eliminó el amarre a subredes estáticas y se configuró `vpc_zone_identifier = var.private_subnets` para distribuir los servidores en múltiples AZ de forma automática.
+### 🛠️ Modificaciones e Inyecciones Propias (Nuestro Trabajo)
 
-* **`Modificado` [`variables.tf`]:** Se añadieron las declaraciones de variables requeridas para recibir los datos de conexión de la base de datos y la lista de subredes privadas desde el entorno de `dev`.
+#### 📂 Entorno Global y Documentación (`/`)
 
----
+* **`Añadido` [`.gitignore`]:** Implementación propia desde cero para asegurar que los archivos de estado local de Terraform (`.terraform/`, `*.tfstate`, `*.tfvars`) no se filtren al repositorio público.
+* **`Modificado` [`README.md`]:** Actualización de la guía original para documentar los nuevos pasos de despliegue, comandos Docker para ECR y el flujo de poblamiento de datos en la red privada.
 
-### 📂 Módulo de Base de Datos Relacional (`/modules/rds/`)
-* **`Modificado` [`main.tf`]:**
-  * **Alta Disponibilidad:** Se activó la propiedad clave `multi_az = true` dentro del recurso `aws_db_instance`, lo que obliga a AWS a desplegar una réplica espejo síncrona en una segunda zona de disponibilidad para contingencias.
-  
-  * **Rendimiento:** Se actualizó el tipo de almacenamiento de `gp2` al estándar moderno **`gp3`**, optimizando la velocidad de lectura/escritura (IOPS) a un menor costo de infraestructura.
-  * **Seguridad:** Se auditó y garantizó el aislamiento perimetral mediante la regla `publicly_accessible = false`.
+#### 📂 Bloque de Cómputo (`/modules/ec2_asg/main.tf` y `variables.tf`)
 
----
+* **`Inyectado` [Ciclo de vida]:** Se añadió manualmente la regla `lifecycle { create_before_destroy = true }` dentro de la configuración de lanzamiento para evitar caídas del servicio en actualizaciones.
+* **`Modificado` [Escalabilidad Dinámica]:** Se alteró la capacidad del grupo de Auto Scaling elevando los valores a `desired_capacity = 2` y `max_size = 3` (el original venía seteado en 1) para forzar el balanceo Multi-AZ.
+* **`Modificado` [Script de Inicialización]:** Se integró el llamado al script automatizado `user_data = file("${path.root}/user_data.sh")` y se configuraron las variables de entorno necesarias para enlazar la app con la base de datos.
 
-### 📂 Módulo de Grupos de Seguridad (`/modules/security_groups/`)
-* **`Optimizado` [`main.tf`]:** * Se eliminó el uso de rangos de IPs cableados (`cidr_blocks`) para la comunicación interna.
+#### 📂 Bloque de Base de Datos (`/modules/rds/main.tf`)
 
-  * Ahora el tráfico se valida por procedencia de escudo utilizando `source_security_group_id`. Las EC2 solo aceptan tráfico si viene del ID del ALB, y la RDS (`puerto 3306`) solo abre sus puertas si la petición nace del ID de las EC2.
+* **`Activado` [Alta Disponibilidad]:** Se modificó el recurso añadiendo explícitamente la propiedad `multi_az = true` para crear la réplica espejo síncrona en una segunda zona de disponibilidad.
+* **`Optimizado` [Almacenamiento]:** Se migró el tipo de volumen de `gp2` (por defecto en la base) al estándar moderno **`gp3`** para mejorar los IOPS del motor MySQL.
 
----
+#### 📂 Entorno de Desarrollo Real (`/environments/dev/main.tf` y `user_data.sh`)
 
-### 📂 Módulo de Repositorios de Contenedores (`/modules/ecr/`)
-
-* **`Modificado` [`main.tf` y `outputs.tf`]:** Se validó el bucle dinámico `for_each` para la creación automatizada de los repositorios gemelos (`tienda-tech-frontend` y `tienda-tech-backend`) y se estructuró el output en formato de mapa indexado para facilitar el comando de subida (`docker push`) de imágenes desde la terminal del desarrollador.
-
----
-*Nota: Este diseño modular y transparente garantiza la reproducibilidad total de la infraestructura exigida para la aprobación de la asignatura.*
+* **`Modificado` [Mapeo de Red]:** Se amplió la variable de zonas de disponibilidad a `["us-east-1a", "us-east-1b"]` y se amarraron los outputs de las subredes privadas del módulo VPC hacia el Auto Scaling y la RDS.
+* **`Añadido` [`user_data.sh`]:** Creación del script de automatización que configura Docker Compose en las instancias EC2 y conecta el Backend con la base de datos de manera dinámica.
